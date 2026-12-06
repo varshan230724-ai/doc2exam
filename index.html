@@ -2,8 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Doc2Exam — AI University Exam Question Extractor</title>
+
+  <!-- PWA / Mobile App Meta Tags -->
+  <meta name="theme-color" content="#4F46E5" />
+  <meta name="description" content="Turn PDFs, PPTX slides, and study notes into university-standard 1, 2, 3, and 13-Mark exam questions." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Doc2Exam" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234F46E5'/%3E%3Cpath d='M160 112h136l88 88v200a32 32 0 0 1-32 32H160a32 32 0 0 1-32-32V144a32 32 0 0 1 32-32z' fill='none' stroke='%23ffffff' stroke-width='28' stroke-linejoin='round'/%3E%3Cpath d='M296 112v88h88' fill='none' stroke='%23ffffff' stroke-width='28' stroke-linejoin='round'/%3E%3Cpath d='M196 296l40 40 84-84' fill='none' stroke='%23A5B4FC' stroke-width='32' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 
   <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,6 +57,7 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #F8FAFC;
       color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
     }
 
     /* Subtle custom scrollbar */
@@ -114,27 +125,29 @@
 
   <!-- Top Navigation Bar -->
   <header class="no-print sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
           <i data-lucide="file-check-2" class="w-5 h-5"></i>
         </div>
-        <div>
-          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">Doc2Exam</h1>
-          <p class="text-xs text-slate-500 mt-0.5">University Exam Question Extractor</p>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none truncate">Doc2Exam</h1>
+          <p class="text-xs text-slate-500 mt-0.5 truncate">University Exam Question Extractor</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 shrink-0">
         <button id="btnSampleTop" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors">
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors">
           <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-          <span>Try Sample Notes</span>
+          <span class="hidden xs:inline">Sample Notes</span>
+          <span class="xs:hidden">Sample</span>
         </button>
-        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          AI Exam Ready
-        </span>
+        <button id="btnInstallApp" type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors shadow-sm">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span>Install App</span>
+        </button>
       </div>
     </div>
   </header>
@@ -482,11 +495,46 @@
       </div>
       <h3 class="text-sm font-semibold text-slate-800">Ready when you are</h3>
       <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-        Upload a PDF, PPTX, DOCX, or TXT file above — or click <strong>Try Sample Notes</strong> — then choose your mark weightage to generate exam questions.
+        Upload a PDF, PPTX, DOCX, or TXT file above — or click <strong>Sample Notes</strong> — then choose your mark weightage to generate exam questions.
       </p>
     </section>
 
   </main>
+
+  <!-- Install App Instructions Modal (Fallback for iOS / Browsers without auto-prompt) -->
+  <div id="installModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+            <i data-lucide="smartphone" class="w-4 h-4"></i>
+          </div>
+          <h3 class="text-sm font-bold text-slate-900">Install Doc2Exam App</h3>
+        </div>
+        <button id="btnCloseInstallModal" type="button" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-semibold text-slate-900 mb-1">Android (Chrome)</p>
+          <p>Tap the <strong>3 dots (&vellip;)</strong> in the top-right corner of Chrome &rarr; select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-semibold text-slate-900 mb-1">iPhone / iPad (Safari)</p>
+          <p>Tap the <strong>Share</strong> icon at the bottom &rarr; scroll down and tap <strong>"Add to Home Screen"</strong>.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-semibold text-slate-900 mb-1">Desktop (Chrome / Edge)</p>
+          <p>Click the <strong>Install icon</strong> on the right side of the browser address bar.</p>
+        </div>
+      </div>
+      <button id="btnOkInstallModal" type="button"
+        class="mt-4 w-full py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors">
+        Got it
+      </button>
+    </div>
+  </div>
 
   <!-- Footer -->
   <footer class="no-print border-t border-slate-200 bg-white mt-auto">
@@ -505,6 +553,19 @@
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
+
+    // Register Service Worker for Mobile App (PWA) installability
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
 
     // =========================================================================
     // Application State & Presets
@@ -528,10 +589,10 @@
       focusMode: 'Standard University Exam',
       questions: [],
       showAllAnswers: false,
-      quizAnswers: {}, // { questionIndex: selectedOptionIndex }
+      quizAnswers: {},
       searchQuery: '',
       isGenerating: false,
-      proxyAvailable: null, // Auto-detects /api/generate on Vercel/Netlify vs Preview runtime
+      proxyAvailable: null,
     };
 
     // Rich Multi-Unit University Sample Notes (Operating Systems — Anna University CS3451 Style)
@@ -631,6 +692,10 @@ Free-Space Management: Bit Vector (Bitmap), Linked Free-Space List, Grouping, Co
     // =========================================================================
     const el = {
       btnSampleTop: document.getElementById('btnSampleTop'),
+      btnInstallApp: document.getElementById('btnInstallApp'),
+      installModal: document.getElementById('installModal'),
+      btnCloseInstallModal: document.getElementById('btnCloseInstallModal'),
+      btnOkInstallModal: document.getElementById('btnOkInstallModal'),
       tabUpload: document.getElementById('tabUpload'),
       tabPaste: document.getElementById('tabPaste'),
       panelUpload: document.getElementById('panelUpload'),
@@ -761,7 +826,6 @@ Free-Space Management: Bit Vector (Bitmap), Linked Free-Space List, Grouping, Co
       return added;
     }
 
-    // Split large documents into overlapping chunks for multi-batch coverage
     function splitTextIntoChunks(text, numChunks) {
       const clean = text.trim();
       if (numChunks <= 1 || clean.length < 3500) {
@@ -778,7 +842,6 @@ Free-Space Management: Bit Vector (Bitmap), Linked Free-Space List, Grouping, Co
       return chunks;
     }
 
-    // Estimate target count when user selects MAX (All Possible)
     function computeTargetCount() {
       if (state.questionCount === 'CUSTOM') {
         const val = parseInt(el.customCountInput.value, 10);
@@ -1094,7 +1157,6 @@ Return strictly valid JSON matching the required schema.`;
             state.proxyAvailable = true;
             data = await proxyRes.json();
           } else if (proxyRes.status === 404 || proxyRes.status === 405) {
-            // Running in preview/static mode without backend proxy -> fall back seamlessly
             state.proxyAvailable = false;
           } else {
             let errDetail = `Server error (${proxyRes.status})`;
@@ -1109,14 +1171,13 @@ Return strictly valid JSON matching the required schema.`;
           if (state.proxyAvailable === true) {
             throw proxyErr;
           }
-          // Network/CORS error on proxy check -> fall back to preview runtime
           state.proxyAvailable = false;
         }
       }
 
       // 2. Fallback to built-in Gemini preview runtime
       if (!data) {
-        const apiKey = ""; // Provided automatically in preview runtime
+        const apiKey = "";
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
         data = await fetchWithBackoff(apiUrl, {
           method: 'POST',
@@ -1133,12 +1194,11 @@ Return strictly valid JSON matching the required schema.`;
       return Array.isArray(parsed.questions) ? parsed.questions : [];
     }
 
-    // Core multi-batch generator (supports fresh generation & appending more unique questions)
     async function runGeneration({ append = false, extraCount = 15 } = {}) {
       hideError();
 
       if (!state.docText || countWords(state.docText) < 15) {
-        showError('Please upload a document, paste your study notes, or click "Try Sample Notes" first.');
+        showError('Please upload a document, paste your study notes, or click "Sample Notes" first.');
         return;
       }
 
@@ -1167,7 +1227,6 @@ Return strictly valid JSON matching the required schema.`;
 
       const chunks = splitTextIntoChunks(state.docText, totalBatches);
 
-      // Show batch progress bar if multi-batch
       if (totalBatches > 1) {
         el.batchProgressWrap.classList.remove('hidden');
         el.batchProgressBar.style.width = '5%';
@@ -1286,16 +1345,13 @@ Return strictly valid JSON matching the required schema.`;
       el.resultBadge.textContent = markLabels[mark];
       el.resultHeading.textContent = `${state.questions.length} Questions Extracted`;
 
-      // Update Print Header Metadata
       el.printPaperMeta.textContent = `${markLabels[mark]} | Focus: ${el.focusMode.value} | Total Questions: ${state.questions.length}`;
       el.printSourceDoc.textContent = `Source: ${state.docName}`;
       el.printDate.textContent = `Generated: ${new Date().toLocaleDateString()}`;
 
-      // Update "Generate More" button label
       const moreStep = mark === 1 ? 15 : mark === 13 ? 3 : 10;
       el.btnGenerateMoreText.textContent = `+ Generate ${moreStep} More Unique (${mark}-Mark) Questions`;
 
-      // Apply search filter
       const query = state.searchQuery.trim().toLowerCase();
       const filteredItems = state.questions
         .map((q, idx) => ({ q, idx }))
@@ -1428,7 +1484,6 @@ Return strictly valid JSON matching the required schema.`;
         });
       }
 
-      // Wire MCQ Option clicks
       document.querySelectorAll('.mcq-option').forEach(btn => {
         btn.addEventListener('click', () => {
           const qIdx = Number(btn.dataset.qidx);
@@ -1438,7 +1493,6 @@ Return strictly valid JSON matching the required schema.`;
         });
       });
 
-      // Wire individual Answer Key toggles
       document.querySelectorAll('[data-toggle-ans]').forEach(btn => {
         btn.addEventListener('click', () => {
           const idx = btn.dataset.toggleAns;
@@ -1603,6 +1657,33 @@ Return strictly valid JSON matching the required schema.`;
     function init() {
       lucide.createIcons();
       renderCountControls();
+
+      // Hide Install button if already running as installed standalone app
+      if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+        el.btnInstallApp.classList.add('hidden');
+      }
+
+      // Install App button handler
+      el.btnInstallApp.addEventListener('click', async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          if (outcome === 'accepted') {
+            showToast('Doc2Exam App installed!', 'success');
+            el.btnInstallApp.classList.add('hidden');
+          }
+          deferredInstallPrompt = null;
+        } else {
+          el.installModal.classList.remove('hidden');
+        }
+      });
+
+      const closeInstallModal = () => el.installModal.classList.add('hidden');
+      el.btnCloseInstallModal.addEventListener('click', closeInstallModal);
+      el.btnOkInstallModal.addEventListener('click', closeInstallModal);
+      el.installModal.addEventListener('click', (e) => {
+        if (e.target === el.installModal) closeInstallModal();
+      });
 
       // Sample Notes Quick-Load
       el.btnSampleTop.addEventListener('click', () => {
