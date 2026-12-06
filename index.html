@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doc2Exam — AI University Exam Question Extractor</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#EEF2FF',
+              100: '#E0E7FF',
+              500: '#6366F1',
+              600: '#4F46E5',
+              700: '#4338CA',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- PDF.js for client-side PDF parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <!-- JSZip for client-side PPTX & DOCX parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Drag-over highlight */
+    .drop-active {
+      border-color: #4F46E5 !important;
+      background-color: #EEF2FF !important;
+    }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: slideUp 0.2s ease-out forwards;
+    }
+
+    /* Print / Save as Exam Paper PDF Styles */
+    @media print {
+      body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        font-size: 11pt;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .exam-card {
+        break-inside: avoid;
+        border: none !important;
+        border-bottom: 1px solid #E2E8F0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        padding: 12px 0 !important;
+        margin-bottom: 8px !important;
+      }
+      .print-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Navigation Bar -->
+  <header class="no-print sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <i data-lucide="file-check-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">Doc2Exam</h1>
+          <p class="text-xs text-slate-500 mt-0.5">University Exam Question Extractor</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btnSampleTop" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Try Sample Notes</span>
+        </button>
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          AI Exam Ready
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 print-container">
+
+    <!-- Print-Only University Question Paper Header -->
+    <div class="print-only hidden mb-6 pb-4 border-b-2 border-slate-900 text-center">
+      <h2 class="text-xl font-bold uppercase tracking-wide">University Examination — Practice Question Paper</h2>
+      <p id="printPaperMeta" class="text-sm text-slate-700 mt-1"></p>
+      <div class="flex justify-between text-xs text-slate-600 mt-3 pt-2 border-t border-slate-300">
+        <span id="printSourceDoc">Source: Document</span>
+        <span id="printDate">Date: </span>
+      </div>
+    </div>
+
+    <!-- Intro Banner (Hidden on print) -->
+    <section class="no-print mb-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            Turn study documents into exam-ready questions.
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 mt-1.5 max-w-2xl">
+            Upload your lecture slides, PDFs, or notes. Select your mark weightage (1, 2, 3, or 13 Marks) to extract high-yield, university-standard questions with marking keys.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-Column Configuration Grid (Hidden on print) -->
+    <div class="no-print grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+
+      <!-- Left Column: Document Upload / Paste Notes (5 cols) -->
+      <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+        <!-- Input Mode Tabs -->
+        <div class="flex border-b border-slate-200 bg-slate-50/70 px-2 pt-2 gap-1">
+          <button id="tabUpload" type="button"
+            class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition-colors">
+            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+            Upload Document
+          </button>
+          <button id="tabPaste" type="button"
+            class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors">
+            <i data-lucide="clipboard-type" class="w-4 h-4"></i>
+            Paste Notes
+          </button>
+        </div>
+
+        <div class="p-5 flex-1 flex flex-col">
+          <!-- Upload Panel -->
+          <div id="panelUpload" class="flex-1 flex flex-col">
+            <div id="dropZone"
+              class="flex-1 min-h-[190px] border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/60 hover:bg-slate-50 hover:border-indigo-400 transition-all cursor-pointer flex flex-col items-center justify-center text-center p-6">
+              <input id="fileInput" type="file" accept=".pdf,.pptx,.docx,.txt" class="hidden" />
+              <div class="w-12 h-12 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-indigo-600 mb-3">
+                <i data-lucide="file-up" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-800">
+                Drop your file here, or <span class="text-indigo-600 underline decoration-indigo-300 underline-offset-2">browse</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-1">
+                Supports <span class="font-medium text-slate-700">PDF, PPTX, DOCX, TXT</span>
+              </p>
+              <div class="flex flex-wrap justify-center gap-1.5 mt-3">
+                <span class="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 text-slate-600 rounded-md">.pdf</span>
+                <span class="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 text-slate-600 rounded-md">.pptx</span>
+                <span class="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 text-slate-600 rounded-md">.docx</span>
+                <span class="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 text-slate-600 rounded-md">.txt</span>
+              </div>
+            </div>
+
+            <!-- Parsing Progress Indicator -->
+            <div id="parseStatus" class="hidden mt-3 p-3 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center gap-3 text-sm text-indigo-800">
+              <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+              <span id="parseStatusText">Extracting text from document...</span>
+            </div>
+          </div>
+
+          <!-- Paste Notes Panel -->
+          <div id="panelPaste" class="hidden flex-1 flex flex-col">
+            <textarea id="pasteInput" rows="7"
+              placeholder="Paste your syllabus, lecture notes, textbook chapter, or study material here..."
+              class="w-full flex-1 rounded-xl border border-slate-300 bg-slate-50/50 p-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"></textarea>
+            <div class="flex items-center justify-between mt-3">
+              <span id="pasteWordCount" class="text-xs text-slate-500">0 words</span>
+              <button id="btnUsePasted" type="button"
+                class="px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors">
+                Load Pasted Notes
+              </button>
+            </div>
+          </div>
+
+          <!-- Extracted File Metadata Card -->
+          <div id="docMetaCard" class="hidden mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="file-text" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0">
+                  <p id="metaFileName" class="text-sm font-semibold text-slate-900 truncate">Document.pdf</p>
+                  <div class="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500">
+                    <span id="metaFileType" class="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold uppercase text-[10px]">PDF</span>
+                    <span id="metaPages">0 pages</span>
+                    <span>&bull;</span>
+                    <span id="metaWords">0 words</span>
+                  </div>
+                </div>
+              </div>
+              <button id="btnClearDoc" type="button" title="Remove document"
+                class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Collapsible Extracted Text Preview -->
+            <div class="mt-3 pt-2.5 border-t border-slate-200/80">
+              <button id="btnTogglePreview" type="button"
+                class="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-indigo-700 transition-colors">
+                <span class="inline-flex items-center gap-1.5">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  Preview Extracted Text
+                </span>
+                <i id="previewChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+              </button>
+              <div id="previewDrawer" class="hidden mt-2.5">
+                <pre id="previewText" class="max-h-40 overflow-y-auto p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-600 whitespace-pre-wrap font-sans leading-relaxed"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Exam Pattern & Generation Controls (7 cols) -->
+      <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <label class="text-sm font-semibold text-slate-900">1. Select Mark Weightage</label>
+            <span class="text-xs text-slate-500">University Exam Pattern</span>
+          </div>
+
+          <!-- Mark Category Cards -->
+          <div id="markSelectorGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+            <!-- 1 Mark -->
+            <button type="button" data-mark="1"
+              class="mark-card group text-left p-3.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/50 transition-all focus:outline-none">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-lg font-bold text-indigo-700 mark-title">1 Mark</span>
+                <span class="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center mark-check">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                </span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800">Objective MCQs</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">4 options + interactive quiz mode</p>
+            </button>
+
+            <!-- 2 Mark -->
+            <button type="button" data-mark="2"
+              class="mark-card group text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition-all focus:outline-none">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-lg font-bold text-slate-900 mark-title">2 Marks</span>
+                <span class="w-5 h-5 rounded-full border border-slate-300 text-transparent flex items-center justify-center mark-check">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                </span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800">Short Answer</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Define, state, list &amp; differentiate</p>
+            </button>
+
+            <!-- 3 Mark -->
+            <button type="button" data-mark="3"
+              class="mark-card group text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition-all focus:outline-none">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-lg font-bold text-slate-900 mark-title">3 Marks</span>
+                <span class="w-5 h-5 rounded-full border border-slate-300 text-transparent flex items-center justify-center mark-check">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                </span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800">Brief Explain</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Short notes &amp; working principles</p>
+            </button>
+
+            <!-- 13 Mark -->
+            <button type="button" data-mark="13"
+              class="mark-card group text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition-all focus:outline-none">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-lg font-bold text-slate-900 mark-title">13 Marks</span>
+                <span class="w-5 h-5 rounded-full border border-slate-300 text-transparent flex items-center justify-center mark-check">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                </span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800">Part-B Essay</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">(a)/(b) sub-parts, diagrams &amp; key</p>
+            </button>
+          </div>
+
+          <!-- Secondary Controls: Count & Focus Mode -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+            <!-- Question Count -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                  2. Question Count
+                </label>
+                <span id="countHint" class="text-[11px] font-medium text-indigo-600">Up to 100+ via Smart Batching</span>
+              </div>
+              <div id="countBtnGroup" class="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                <!-- Dynamically populated based on selected mark -->
+              </div>
+              <!-- Custom Count Input (Shown when Custom is selected for 1-Mark) -->
+              <div id="customCountWrap" class="hidden mt-2 flex items-center gap-2">
+                <input id="customCountInput" type="number" min="5" max="100" value="40"
+                  class="w-24 h-8 px-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+                <span class="text-xs text-slate-500">Enter 5 – 100 questions</span>
+              </div>
+            </div>
+
+            <!-- Focus Mode -->
+            <div>
+              <label for="focusMode" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                3. Exam Focus Mode
+              </label>
+              <select id="focusMode"
+                class="w-full h-[38px] px-3 text-sm font-medium text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                <option value="Standard University Exam">Standard University Exam</option>
+                <option value="High-Yield & Repeated Topics">High-Yield / Repeated Topics</option>
+                <option value="Conceptual & Analytical">Conceptual &amp; Analytical</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Generate CTA -->
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p class="text-xs text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+            Strictly grounded in your uploaded document.
+          </p>
+          <button id="btnGenerate" type="button"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+            <i data-lucide="wand-2" class="w-4 h-4"></i>
+            <span id="btnGenerateText">Generate 15 (1-Mark) Questions</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading State -->
+    <section id="loadingSection" class="no-print hidden bg-white rounded-xl border border-slate-200 p-6 sm:p-8 text-center shadow-sm mb-6">
+      <div class="w-10 h-10 mx-auto mb-3 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin"></div>
+      <h3 id="loadingTitle" class="text-base font-semibold text-slate-900">Analyzing document &amp; crafting exam questions...</h3>
+      <p id="loadingSubtext" class="text-sm text-slate-500 mt-1">Extracting key concepts, definitions, and university-standard marking keys.</p>
+      <div id="batchProgressWrap" class="hidden max-w-md mx-auto mt-4">
+        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+          <div id="batchProgressBar" class="h-full bg-indigo-600 transition-all duration-300" style="width: 10%"></div>
+        </div>
+        <p id="batchProgressMeta" class="text-xs font-medium text-indigo-700 mt-1.5"></p>
+      </div>
+    </section>
+
+    <!-- Error Banner -->
+    <section id="errorSection" class="no-print hidden bg-rose-50 border border-rose-200 rounded-xl p-4 mb-8 flex items-start gap-3">
+      <i data-lucide="alert-circle" class="w-5 h-5 text-rose-600 shrink-0 mt-0.5"></i>
+      <div class="flex-1">
+        <h4 class="text-sm font-semibold text-rose-900">Unable to generate questions</h4>
+        <p id="errorMessage" class="text-xs text-rose-700 mt-0.5"></p>
+      </div>
+      <button id="btnDismissError" type="button" class="text-rose-500 hover:text-rose-700">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </section>
+
+    <!-- Results Section -->
+    <section id="resultsSection" class="hidden">
+      <!-- Results Action Toolbar (Hidden on print) -->
+      <div class="no-print bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span id="resultBadge" class="px-2.5 py-1 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg">
+            1 Mark MCQs
+          </span>
+          <h3 id="resultHeading" class="text-base font-bold text-slate-900">15 Questions Extracted</h3>
+          <!-- Live Quiz Score Badge (Only for 1-Mark MCQs) -->
+          <div id="quizScoreBar" class="hidden inline-flex items-center gap-2 ml-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+            <i data-lucide="trophy" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span>Score: <span id="quizScoreText">0 / 0</span></span>
+            <button id="btnResetQuiz" type="button" class="ml-1 underline text-emerald-700 hover:text-emerald-900">Reset</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnToggleAllAnswers" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            <span id="toggleAllText">Show All Answers</span>
+          </button>
+          <button id="btnCopy" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            Copy
+          </button>
+          <button id="btnDownloadTxt" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            TXT
+          </button>
+          <button id="btnPrintPdf" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            Print / PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar (Hidden on print) -->
+      <div class="no-print mb-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="searchQuestionsInput" type="text"
+            placeholder="Filter questions by keyword, topic tag, or difficulty (e.g., Deadlock, Hard)..."
+            class="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-sm" />
+        </div>
+        <span id="filterCountBadge" class="hidden text-xs font-medium text-slate-500 px-2 self-center"></span>
+      </div>
+
+      <!-- Questions List Container -->
+      <div id="questionsContainer" class="space-y-4"></div>
+
+      <!-- Generate More Unique Questions Footer (Hidden on print) -->
+      <div id="generateMoreWrap" class="no-print mt-6 flex flex-col items-center justify-center p-5 bg-white rounded-xl border border-dashed border-slate-300 text-center">
+        <p class="text-xs text-slate-500 mb-3">Want even more practice questions from this document without duplicates?</p>
+        <button id="btnGenerateMore" type="button"
+          class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span id="btnGenerateMoreText">+ Generate 15 More Unique Questions</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Empty State Placeholder (Shown before first generation) -->
+    <section id="emptyState" class="no-print bg-white/60 rounded-xl border border-dashed border-slate-300 p-10 text-center">
+      <div class="w-12 h-12 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+        <i data-lucide="book-open-check" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-sm font-semibold text-slate-800">Ready when you are</h3>
+      <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+        Upload a PDF, PPTX, DOCX, or TXT file above — or click <strong>Try Sample Notes</strong> — then choose your mark weightage to generate exam questions.
+      </p>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="no-print border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>Doc2Exam &mdash; Built for University Exam Preparation (1, 2, 3 &amp; 13 Mark Patterns)</p>
+      <p>Files are parsed locally in your browser via PDF.js &amp; JSZip.</p>
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Application Logic -->
+  <script>
+    // Configure PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // =========================================================================
+    // Application State & Presets
+    // =========================================================================
+    const COUNT_PRESETS = {
+      1: [15, 30, 50, 'CUSTOM', 'MAX'],
+      2: [5, 10, 15, 25, 'MAX'],
+      3: [5, 10, 15, 25, 'MAX'],
+      13: [2, 5, 8, 10, 'MAX']
+    };
+
+    const state = {
+      docText: '',
+      docName: '',
+      docType: '',
+      docPages: 0,
+      docWords: 0,
+      selectedMark: 1,
+      questionCount: 15,
+      customCount: 40,
+      focusMode: 'Standard University Exam',
+      questions: [],
+      showAllAnswers: false,
+      quizAnswers: {}, // { questionIndex: selectedOptionIndex }
+      searchQuery: '',
+      isGenerating: false,
+      proxyAvailable: null, // Auto-detects /api/generate on Vercel/Netlify vs Preview runtime
+    };
+
+    // Rich Multi-Unit University Sample Notes (Operating Systems — Anna University CS3451 Style)
+    const SAMPLE_OS_NOTES = `OPERATING SYSTEMS — COMPREHENSIVE EXAM NOTES (UNITS 1 TO 4)
+
+UNIT 1: OPERATING SYSTEM OVERVIEW & PROCESS MANAGEMENT
+1. Operating System Structure & Functions:
+An Operating System (OS) acts as an intermediary between the user and computer hardware. Primary goals include convenience, efficiency, and ability to evolve. Core functions include Process Management, Main Memory Management, File Management, I/O System Management, Secondary Storage Management, and Protection & Security.
+Kernel Architectures:
+- Monolithic Kernel: Entire OS runs in kernel space (e.g., traditional Unix, Linux). Fast execution via direct function calls, but a single driver crash can bring down the entire system.
+- Microkernel: Only essential services (IPC, basic scheduling, virtual memory) run in kernel space; file systems and device drivers run in user space (e.g., Mach, QNX). Higher reliability and modularity, but slight IPC overhead.
+- Layered Approach & Hybrid Kernels (Windows NT, macOS XNU).
+System Calls provide the programmatic interface to OS services (Process control: fork, exec, wait, exit; File manipulation: open, read, write, close; Device manipulation: ioctl; Information maintenance; Communication: pipe, shmget). Dual-mode operation uses a Mode Bit (0 = Kernel Mode / Privileged, 1 = User Mode) to protect hardware from erroneous user programs. Traps/Interrupts switch from user mode to kernel mode.
+
+2. Processes, PCB, and Process States:
+A process is a program in execution. Its memory layout includes Text section (code), Data section (global variables), Heap (dynamic allocation), and Stack (temporary data, function parameters, return addresses).
+Process States: New, Ready, Running, Waiting (Blocked), Terminated.
+Process Control Block (PCB) stores Process State, Program Counter (PC), CPU Registers, CPU Scheduling Information (priority, queue pointers), Memory-Management Information (base/limit registers, page tables), Accounting Information, and I/O Status Information.
+Context Switching saves the state of the old process into its PCB and loads the saved state of the new process. Context-switch time is pure overhead.
+Inter-Process Communication (IPC): Shared Memory (faster after setup, requires user synchronization) vs. Message Passing (easier for smaller data, kernel-managed via send/receive, direct/indirect naming, synchronous/asynchronous).
+
+3. Threads & Multithreading Models:
+A thread is a lightweight process (basic unit of CPU utilization) sharing code, data, and open files with peer threads, while maintaining its own Thread ID, Program Counter, Register Set, and Stack.
+Multithreading Models: Many-to-One (user-level threads mapped to one kernel thread; blocking system call blocks all), One-to-One (true concurrency, Linux/Windows), Many-to-Many (multiplexes user threads onto equal or fewer kernel threads).
+
+UNIT 2: CPU SCHEDULING, SYNCHRONIZATION & DEADLOCKS
+1. CPU Scheduling Criteria & Algorithms:
+Criteria: Maximize CPU Utilization and Throughput; Minimize Turnaround Time (Completion - Arrival), Waiting Time (Turnaround - Burst), and Response Time.
+Algorithms:
+- FCFS (First-Come, First-Served): Non-preemptive, simple FIFO queue, suffers from the Convoy Effect (short processes stuck behind a long CPU-bound process).
+- SJF (Shortest-Job-First): Provably optimal for minimum average waiting time. Preemptive version is SRTF (Shortest-Remaining-Time-First). Suffers from starvation of long jobs; burst time predicted via exponential averaging.
+- Priority Scheduling: Can be preemptive or non-preemptive. Indefinite blocking (starvation) is solved using Aging (gradually increasing priority of waiting processes).
+- Round Robin (RR): Preemptive, designed for time-sharing systems using a fixed Time Quantum (q). If q is too large, RR degenerates to FCFS; if q is too small, context-switch overhead dominates.
+- Multilevel Queue & Multilevel Feedback Queue (MLFQ): Allows processes to move between queues based on CPU burst behavior.
+
+2. Process Synchronization & Critical Section Problem:
+A Race Condition occurs when multiple processes access and manipulate shared data concurrently and the outcome depends on the order of execution.
+Requirements for a Critical Section Solution:
+(1) Mutual Exclusion: Only one process in critical section at a time.
+(2) Progress: Selection of next process cannot be postponed indefinitely.
+(3) Bounded Waiting: A bound exists on how many times other processes can enter before a waiting process is granted entry.
+Peterson's Solution: Software-based two-process solution using shared variables 'turn' and 'flag[2]'.
+Hardware Synchronization: Test-and-Set (test_and_set), Compare-and-Swap (CAS) atomic instructions.
+Semaphores: Integer variable accessed only via atomic wait() [P] and signal() [V] operations. Binary Semaphore (0 or 1, similar to Mutex lock) vs. Counting Semaphore (controls access to finite resource instances). Busy waiting (spinlock) wastes CPU cycles; blocking semaphores place processes in a waiting queue.
+Classic Synchronization Problems: Bounded-Buffer (Producer-Consumer), Readers-Writers Problem, Dining-Philosophers Problem. Monitors provide a high-level synchronization construct with condition variables (x.wait(), x.signal()).
+
+3. Deadlocks:
+A deadlock occurs when a set of processes is blocked because each process holds a resource and waits for another resource held by another process in the set.
+Four Coffman Necessary Conditions for Deadlock:
+(1) Mutual Exclusion (non-shareable resource)
+(2) Hold and Wait
+(3) No Preemption
+(4) Circular Wait.
+Resource Allocation Graph (RAG): If each resource has a single instance, a cycle is both necessary and sufficient for deadlock. If multiple instances exist, a cycle is necessary but not sufficient.
+Handling Deadlocks:
+- Deadlock Prevention: Invalidate at least one of the four Coffman conditions (e.g., impose total ordering on resources to prevent Circular Wait).
+- Deadlock Avoidance: Requires a priori information about maximum resource needs. Safe State guarantees a Safe Sequence exists. Banker's Algorithm (Dijkstra) uses Available, Max, Allocation, and Need matrices (Need = Max - Allocation) with Safety Algorithm and Resource-Request Algorithm.
+- Deadlock Detection & Recovery: Wait-for graph for single-instance resources; recovery via Process Termination or Resource Preemption (victim selection, rollback, preventing starvation).
+
+UNIT 3: MEMORY MANAGEMENT & VIRTUAL MEMORY
+1. Contiguous Memory Allocation & Fragmentation:
+Address Binding: Compile time, Load time, Execution time (requires MMU - Memory Management Unit with Relocation and Limit registers). Logical Address (generated by CPU) vs. Physical Address (seen by memory unit).
+Dynamic Storage Allocation Strategies: First-Fit (fastest), Best-Fit (smallest leftover hole), Worst-Fit (largest leftover hole).
+External Fragmentation: Total free memory satisfies a request, but it is not contiguous. Solved by Compaction or Non-contiguous allocation (Paging/Segmentation). Internal Fragmentation: Allocated memory is slightly larger than requested memory (occurs in fixed-size partitioning and paging).
+
+2. Paging & Segmentation:
+Paging divides physical memory into fixed-size Frames and logical memory into equal-sized Pages. Eliminates external fragmentation. Logical address is split into Page Number (p) and Page Offset (d). Page Table maps page numbers to frame numbers.
+TLB (Translation Lookaside Buffer): High-speed associative cache storing recent page-to-frame translations. Effective Access Time (EAT) = h*(t_tlb + t_mem) + (1 - h)*(t_tlb + 2*t_mem), where h is the TLB hit ratio.
+Hierarchical Paging (Multi-level page tables), Hashed Page Tables, Inverted Page Tables (one entry per physical frame).
+Segmentation supports user view of memory (code, stack, data segments) with variable-size segments using Segment Table (Base and Limit).
+
+3. Virtual Memory & Page Replacement Algorithms:
+Demand Paging loads pages into memory only when they are needed during execution. A Page Fault occurs when the valid-invalid bit is 'invalid', triggering an OS trap to fetch the page from backing store (disk).
+Copy-on-Write (COW) allows parent and child processes (after fork) to share pages until one modifies a page.
+Page Replacement Algorithms:
+- FIFO (First-In, First-Out): Replaces oldest page; suffers from Belady's Anomaly (increasing frames can increase page faults).
+- Optimal (OPT / Belady's): Replaces page that will not be used for the longest period in the future; lowest page-fault rate, impossible to implement in practice, used as benchmark.
+- LRU (Least Recently Used): Replaces page unused for the longest time; implemented via Counters or Stack; does not suffer from Belady's Anomaly (stack algorithm).
+- Second-Chance (Clock) Algorithm: Approximates LRU using a Reference Bit.
+Thrashing: High paging activity where a process spends more time paging than executing, causing severe CPU utilization drop. Prevented using Working-Set Model (locality of reference) or Page-Fault Frequency (PFF) control.
+
+UNIT 4: STORAGE MANAGEMENT & FILE SYSTEMS
+1. Disk Scheduling Algorithms:
+Disk access time = Seek Time (moving read/write head to cylinder) + Rotational Latency + Transfer Time.
+Algorithms: FCFS, SSTF (Shortest-Seek-Time-First, may cause starvation), SCAN (Elevator algorithm, moves back and forth across disk), C-SCAN (Circular SCAN, uniform wait time), LOOK and C-LOOK (reverse direction at last request instead of disk end).
+2. File Systems & Allocation Methods:
+File Attributes: Name, Identifier, Type, Location, Size, Protection, Time/Date.
+Directory Structures: Single-level, Two-level, Tree-structured, Acyclic-Graph (supports shared files via hard/symbolic links), General Graph.
+Disk Space Allocation Methods:
+- Contiguous Allocation: Fast sequential/direct access, suffers from external fragmentation and file growth issues.
+- Linked Allocation: No external fragmentation, poor random access, space overhead for pointers (FAT - File Allocation Table improves random access).
+- Indexed Allocation: Brings all pointers together into an Index Block (Unix Inode uses direct blocks, single/double/triple indirect blocks).
+Free-Space Management: Bit Vector (Bitmap), Linked Free-Space List, Grouping, Counting. RAID levels (RAID 0 Striping, RAID 1 Mirroring, RAID 5 Distributed Parity, RAID 6 Dual Parity).`;
+
+    // =========================================================================
+    // DOM Element References
+    // =========================================================================
+    const el = {
+      btnSampleTop: document.getElementById('btnSampleTop'),
+      tabUpload: document.getElementById('tabUpload'),
+      tabPaste: document.getElementById('tabPaste'),
+      panelUpload: document.getElementById('panelUpload'),
+      panelPaste: document.getElementById('panelPaste'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      parseStatus: document.getElementById('parseStatus'),
+      parseStatusText: document.getElementById('parseStatusText'),
+      pasteInput: document.getElementById('pasteInput'),
+      pasteWordCount: document.getElementById('pasteWordCount'),
+      btnUsePasted: document.getElementById('btnUsePasted'),
+      docMetaCard: document.getElementById('docMetaCard'),
+      metaFileName: document.getElementById('metaFileName'),
+      metaFileType: document.getElementById('metaFileType'),
+      metaPages: document.getElementById('metaPages'),
+      metaWords: document.getElementById('metaWords'),
+      btnClearDoc: document.getElementById('btnClearDoc'),
+      btnTogglePreview: document.getElementById('btnTogglePreview'),
+      previewChevron: document.getElementById('previewChevron'),
+      previewDrawer: document.getElementById('previewDrawer'),
+      previewText: document.getElementById('previewText'),
+      markCards: document.querySelectorAll('.mark-card'),
+      countBtnGroup: document.getElementById('countBtnGroup'),
+      countHint: document.getElementById('countHint'),
+      customCountWrap: document.getElementById('customCountWrap'),
+      customCountInput: document.getElementById('customCountInput'),
+      focusMode: document.getElementById('focusMode'),
+      btnGenerate: document.getElementById('btnGenerate'),
+      btnGenerateText: document.getElementById('btnGenerateText'),
+      loadingSection: document.getElementById('loadingSection'),
+      loadingTitle: document.getElementById('loadingTitle'),
+      loadingSubtext: document.getElementById('loadingSubtext'),
+      batchProgressWrap: document.getElementById('batchProgressWrap'),
+      batchProgressBar: document.getElementById('batchProgressBar'),
+      batchProgressMeta: document.getElementById('batchProgressMeta'),
+      errorSection: document.getElementById('errorSection'),
+      errorMessage: document.getElementById('errorMessage'),
+      btnDismissError: document.getElementById('btnDismissError'),
+      emptyState: document.getElementById('emptyState'),
+      resultsSection: document.getElementById('resultsSection'),
+      resultBadge: document.getElementById('resultBadge'),
+      resultHeading: document.getElementById('resultHeading'),
+      quizScoreBar: document.getElementById('quizScoreBar'),
+      quizScoreText: document.getElementById('quizScoreText'),
+      btnResetQuiz: document.getElementById('btnResetQuiz'),
+      btnToggleAllAnswers: document.getElementById('btnToggleAllAnswers'),
+      toggleAllText: document.getElementById('toggleAllText'),
+      btnCopy: document.getElementById('btnCopy'),
+      btnDownloadTxt: document.getElementById('btnDownloadTxt'),
+      btnPrintPdf: document.getElementById('btnPrintPdf'),
+      searchQuestionsInput: document.getElementById('searchQuestionsInput'),
+      filterCountBadge: document.getElementById('filterCountBadge'),
+      questionsContainer: document.getElementById('questionsContainer'),
+      generateMoreWrap: document.getElementById('generateMoreWrap'),
+      btnGenerateMore: document.getElementById('btnGenerateMore'),
+      btnGenerateMoreText: document.getElementById('btnGenerateMoreText'),
+      printPaperMeta: document.getElementById('printPaperMeta'),
+      printSourceDoc: document.getElementById('printSourceDoc'),
+      printDate: document.getElementById('printDate'),
+      toastContainer: document.getElementById('toastContainer'),
+    };
+
+    // =========================================================================
+    // Utility Helpers
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-slate-800',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-slate-800 text-white border-slate-700',
+      };
+      toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function countWords(text) {
+      const cleaned = text.trim();
+      return cleaned ? cleaned.split(/\s+/).length : 0;
+    }
+
+    function showError(msg) {
+      el.errorMessage.textContent = msg;
+      el.errorSection.classList.remove('hidden');
+      el.errorSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function hideError() {
+      el.errorSection.classList.add('hidden');
+    }
+
+    function normalizeQuestionKey(qText) {
+      return String(qText || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 90);
+    }
+
+    function deduplicateQuestions(existingList, newList) {
+      const seen = new Set(existingList.map(q => normalizeQuestionKey(q.question)));
+      const added = [];
+      for (const item of newList) {
+        if (!item || !item.question) continue;
+        const key = normalizeQuestionKey(item.question);
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          added.push(item);
+        }
+      }
+      return added;
+    }
+
+    // Split large documents into overlapping chunks for multi-batch coverage
+    function splitTextIntoChunks(text, numChunks) {
+      const clean = text.trim();
+      if (numChunks <= 1 || clean.length < 3500) {
+        return [clean.slice(0, 26000)];
+      }
+      const chunks = [];
+      const sliceSize = Math.ceil(clean.length / numChunks);
+      const overlap = Math.min(400, Math.floor(sliceSize * 0.12));
+      for (let i = 0; i < numChunks; i++) {
+        const start = Math.max(0, i * sliceSize - (i > 0 ? overlap : 0));
+        const end = Math.min(clean.length, (i + 1) * sliceSize + overlap);
+        chunks.push(clean.slice(start, end).slice(0, 22000));
+      }
+      return chunks;
+    }
+
+    // Estimate target count when user selects MAX (All Possible)
+    function computeTargetCount() {
+      if (state.questionCount === 'CUSTOM') {
+        const val = parseInt(el.customCountInput.value, 10);
+        return Math.min(100, Math.max(5, isNaN(val) ? 40 : val));
+      }
+      if (state.questionCount === 'MAX') {
+        const words = state.docWords || countWords(state.docText);
+        if (state.selectedMark === 1) {
+          return Math.min(80, Math.max(25, Math.round(words / 22)));
+        }
+        if (state.selectedMark === 2 || state.selectedMark === 3) {
+          return Math.min(40, Math.max(15, Math.round(words / 45)));
+        }
+        return Math.min(15, Math.max(6, Math.round(words / 120)));
+      }
+      return Number(state.questionCount) || 15;
+    }
+
+    // =========================================================================
+    // Document Parsing (PDF, PPTX, DOCX, TXT)
+    // =========================================================================
+    async function extractPdfText(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = '';
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        el.parseStatusText.textContent = `Reading PDF page ${pageNum} of ${pdf.numPages}...`;
+        const page = await pdf.getPage(pageNum);
+        const content = await page.getTextContent();
+        const strings = content.items.map(item => item.str);
+        fullText += `\n--- Page ${pageNum} ---\n` + strings.join(' ') + '\n';
+      }
+      return { text: fullText.trim(), units: pdf.numPages, unitLabel: pdf.numPages === 1 ? 'page' : 'pages' };
+    }
+
+    async function extractPptxText(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const slideFiles = Object.keys(zip.files)
+        .filter(name => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+        .sort((a, b) => {
+          const numA = parseInt(a.match(/slide(\d+)\.xml/i)[1], 10);
+          const numB = parseInt(b.match(/slide(\d+)\.xml/i)[1], 10);
+          return numA - numB;
+        });
+
+      if (slideFiles.length === 0) {
+        throw new Error('No slides found in this PPTX file.');
+      }
+
+      const parser = new DOMParser();
+      let fullText = '';
+      for (let i = 0; i < slideFiles.length; i++) {
+        el.parseStatusText.textContent = `Reading slide ${i + 1} of ${slideFiles.length}...`;
+        const xmlStr = await zip.files[slideFiles[i]].async('string');
+        const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+        const textNodes = xmlDoc.getElementsByTagName('a:t');
+        const slideLines = [];
+        for (let j = 0; j < textNodes.length; j++) {
+          const val = textNodes[j].textContent.trim();
+          if (val) slideLines.push(val);
+        }
+        if (slideLines.length > 0) {
+          fullText += `\n--- Slide ${i + 1} ---\n` + slideLines.join('\n') + '\n';
+        }
+      }
+      return { text: fullText.trim(), units: slideFiles.length, unitLabel: slideFiles.length === 1 ? 'slide' : 'slides' };
+    }
+
+    async function extractDocxText(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const docXmlFile = zip.files['word/document.xml'];
+      if (!docXmlFile) {
+        throw new Error('Invalid DOCX structure: word/document.xml not found.');
+      }
+      el.parseStatusText.textContent = 'Extracting text from DOCX...';
+      const xmlStr = await docXmlFile.async('string');
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+      const paragraphs = xmlDoc.getElementsByTagName('w:p');
+      const lines = [];
+      for (let i = 0; i < paragraphs.length; i++) {
+        const textNodes = paragraphs[i].getElementsByTagName('w:t');
+        let pText = '';
+        for (let j = 0; j < textNodes.length; j++) {
+          pText += textNodes[j].textContent;
+        }
+        if (pText.trim()) lines.push(pText.trim());
+      }
+      const fullText = lines.join('\n');
+      const estPages = Math.max(1, Math.ceil(countWords(fullText) / 300));
+      return { text: fullText.trim(), units: estPages, unitLabel: estPages === 1 ? 'page (est.)' : 'pages (est.)' };
+    }
+
+    async function extractTxtText(file) {
+      const text = await file.text();
+      const estPages = Math.max(1, Math.ceil(countWords(text) / 300));
+      return { text: text.trim(), units: estPages, unitLabel: estPages === 1 ? 'page (est.)' : 'pages (est.)' };
+    }
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      hideError();
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      const supported = ['pdf', 'pptx', 'docx', 'txt'];
+      if (!supported.includes(ext)) {
+        showError(`Unsupported file format ".${ext}". Please upload a PDF, PPTX, DOCX, or TXT file.`);
+        return;
+      }
+
+      el.parseStatus.classList.remove('hidden');
+      el.parseStatusText.textContent = `Parsing ${file.name}...`;
+
+      try {
+        let result;
+        if (ext === 'pdf') result = await extractPdfText(file);
+        else if (ext === 'pptx') result = await extractPptxText(file);
+        else if (ext === 'docx') result = await extractDocxText(file);
+        else result = await extractTxtText(file);
+
+        if (!result.text || countWords(result.text) < 15) {
+          throw new Error('Very little selectable text was found. If this is a scanned image PDF, please copy-paste text notes or upload a text-based PDF/PPTX.');
+        }
+
+        setLoadedDocument({
+          name: file.name,
+          type: ext.toUpperCase(),
+          text: result.text,
+          unitsText: `${result.units} ${result.unitLabel}`,
+        });
+        showToast(`Loaded "${file.name}" successfully!`, 'success');
+      } catch (err) {
+        showError(err.message || 'Failed to parse document.');
+      } finally {
+        el.parseStatus.classList.add('hidden');
+        el.fileInput.value = '';
+      }
+    }
+
+    function setLoadedDocument({ name, type, text, unitsText }) {
+      const words = countWords(text);
+      state.docName = name;
+      state.docType = type;
+      state.docText = text;
+      state.docWords = words;
+
+      el.metaFileName.textContent = name;
+      el.metaFileType.textContent = type;
+      el.metaPages.textContent = unitsText;
+      el.metaWords.textContent = `${words.toLocaleString()} words`;
+      el.previewText.textContent = text.slice(0, 6000) + (text.length > 6000 ? '\n\n... [Preview truncated for display; full content is used for generation]' : '');
+      el.docMetaCard.classList.remove('hidden');
+    }
+
+    function clearDocument() {
+      state.docText = '';
+      state.docName = '';
+      state.docType = '';
+      state.docWords = 0;
+      el.docMetaCard.classList.add('hidden');
+      el.previewDrawer.classList.add('hidden');
+      el.previewChevron.style.transform = 'rotate(0deg)';
+      el.pasteInput.value = '';
+      el.pasteWordCount.textContent = '0 words';
+    }
+
+    // =========================================================================
+    // Gemini API Integration (Multi-Batch + Structured JSON + Exponential Backoff)
+    // =========================================================================
+    async function fetchWithBackoff(url, options, maxRetries = 4) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, options);
+          if (response.ok) return await response.json();
+
+          if (response.status === 429 || response.status >= 500) {
+            if (attempt < maxRetries) {
+              await new Promise(res => setTimeout(res, delay));
+              delay *= 2;
+              continue;
+            }
+          }
+
+          let errDetail = `HTTP ${response.status}`;
+          try {
+            const errJson = await response.json();
+            if (errJson?.error?.message) errDetail = errJson.error.message;
+          } catch (_) {}
+          throw new Error(errDetail);
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(res => setTimeout(res, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    function buildMarkPrompt(mark, count, focusMode, existingStems = []) {
+      const markRules = {
+        1: `Generate EXACTLY ${count} high-yield 1-MARK OBJECTIVE MCQs (Multiple Choice Questions) strictly from the provided study document.
+- Each question must test a specific fact, definition, acronym, formula, algorithm property, or conceptual distinction likely to appear in university Part-A / 1-mark exams.
+- Provide exactly 4 plausible options (no "A)" prefix in option strings, just the clean option text).
+- Set correctIndex (0, 1, 2, or 3) accurately.
+- Put the exact correct option text in "answer", and a crisp 1-sentence exam explanation in "explanation".
+- Set "subParts" to [] and "diagramHint" to "".`,
+
+        2: `Generate EXACTLY ${count} university-standard 2-MARK SHORT ANSWER QUESTIONS (Anna University Part-A style) strictly from the provided study document.
+- Use standard exam action verbs: Define, State, List, Distinguish between, What is the purpose of, Write the formula for.
+- "answer" must be a crisp, high-scoring 2-to-4 sentence model answer or 2-4 bullet points suitable for full 2 marks.
+- "explanation" should briefly note the key scoring keywords the examiner looks for.
+- Set "options" to [], "correctIndex" to -1, "subParts" to [], "diagramHint" to "".`,
+
+        3: `Generate EXACTLY ${count} university-standard 3-MARK BRIEF EXPLANATORY QUESTIONS strictly from the provided study document.
+- Focus on short notes, working principles, advantages/disadvantages, step-by-step comparisons, or brief derivations.
+- "answer" must be a structured 4-to-6 point model answer with clear key terms.
+- "explanation" should mention the marking split (e.g., 1 mark for definition + 2 marks for points/example).
+- Set "options" to [], "correctIndex" to -1, "subParts" to [], "diagramHint" to optional brief diagram cue or "".`,
+
+        13: `Generate EXACTLY ${count} university-standard 13-MARK LONG ESSAY QUESTIONS (Anna University Part-B style) strictly from the provided study document.
+- Questions must be comprehensive, analytical, and exam-authentic (e.g., "Explain in detail...", "Discuss with neat diagram...", "Compare and contrast...").
+- Split at least half of the questions into realistic sub-parts inside "subParts" (e.g., "(a) Explain ... (6 Marks)" and "(b) Discuss ... (7 Marks)"), or keep as a single 13-mark essay with empty subParts if appropriate.
+- "answer" must provide a structured Marking Key / Answer Outline with section headings and mark allocation totaling 13 marks.
+- "diagramHint" should specify a helpful neat diagram or table students should draw to score full marks (e.g., "Process State Transition Diagram" or "Page Table with TLB Architecture").
+- "explanation" should provide an examiner tip for scoring 13/13.
+- Set "options" to [] and "correctIndex" to -1.`
+      };
+
+      const avoidBlock = existingStems.length > 0
+        ? `\nCRITICAL DEDUPLICATION RULE: Do NOT repeat or paraphrase any of these already-generated questions:\n- ${existingStems.slice(-50).join('\n- ')}\nCreate 100% NEW, distinct questions covering untouched facts, details, and concepts from the text.`
+        : '';
+
+      return `You are an expert University Examination Paper Setter (Anna University / Engineering & Academic Exam Standards).
+Your task is to extract ONLY useful, exam-worthy questions strictly grounded in the user's uploaded study document. Do NOT invent facts outside the document.
+
+EXAM FOCUS MODE: ${focusMode}
+MARK WEIGHTAGE: ${mark} Mark(s)
+
+${markRules[mark]}
+${avoidBlock}
+
+Assign a concise "topic" tag (2-4 words) and "difficulty" ("Easy", "Medium", or "Hard") to every question.
+Return strictly valid JSON matching the required schema.`;
+    }
+
+    function getResponseSchema() {
+      return {
+        type: 'OBJECT',
+        properties: {
+          questions: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                question: { type: 'STRING' },
+                topic: { type: 'STRING' },
+                difficulty: { type: 'STRING' },
+                options: {
+                  type: 'ARRAY',
+                  items: { type: 'STRING' }
+                },
+                correctIndex: { type: 'INTEGER' },
+                subParts: {
+                  type: 'ARRAY',
+                  items: { type: 'STRING' }
+                },
+                diagramHint: { type: 'STRING' },
+                answer: { type: 'STRING' },
+                explanation: { type: 'STRING' }
+              },
+              required: ['question', 'topic', 'difficulty', 'answer']
+            }
+          }
+        },
+        required: ['questions']
+      };
+    }
+
+    async function fetchQuestionBatch({ textChunk, mark, count, focusMode, existingStems }) {
+      const systemPrompt = buildMarkPrompt(mark, count, focusMode, existingStems);
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `STUDY DOCUMENT CONTENT:\n\n${textChunk}` }]
+          }
+        ],
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        generationConfig: {
+          temperature: 0.45,
+          responseMimeType: 'application/json',
+          responseSchema: getResponseSchema()
+        }
+      };
+
+      let data = null;
+
+      // 1. Try secure backend proxy (/api/generate) when deployed publicly on Vercel/Netlify
+      if (state.proxyAvailable !== false && window.location.protocol.startsWith('http')) {
+        try {
+          const proxyRes = await fetch('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (proxyRes.ok) {
+            state.proxyAvailable = true;
+            data = await proxyRes.json();
+          } else if (proxyRes.status === 404 || proxyRes.status === 405) {
+            // Running in preview/static mode without backend proxy -> fall back seamlessly
+            state.proxyAvailable = false;
+          } else {
+            let errDetail = `Server error (${proxyRes.status})`;
+            try {
+              const errJson = await proxyRes.json();
+              if (errJson?.error?.message) errDetail = errJson.error.message;
+              else if (errJson?.error) errDetail = String(errJson.error);
+            } catch (_) {}
+            throw new Error(errDetail);
+          }
+        } catch (proxyErr) {
+          if (state.proxyAvailable === true) {
+            throw proxyErr;
+          }
+          // Network/CORS error on proxy check -> fall back to preview runtime
+          state.proxyAvailable = false;
+        }
+      }
+
+      // 2. Fallback to built-in Gemini preview runtime
+      if (!data) {
+        const apiKey = ""; // Provided automatically in preview runtime
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        data = await fetchWithBackoff(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        throw new Error('The AI returned an empty response. Please try again.');
+      }
+      const parsed = JSON.parse(rawText);
+      return Array.isArray(parsed.questions) ? parsed.questions : [];
+    }
+
+    // Core multi-batch generator (supports fresh generation & appending more unique questions)
+    async function runGeneration({ append = false, extraCount = 15 } = {}) {
+      hideError();
+
+      if (!state.docText || countWords(state.docText) < 15) {
+        showError('Please upload a document, paste your study notes, or click "Try Sample Notes" first.');
+        return;
+      }
+
+      if (state.isGenerating) return;
+      state.isGenerating = true;
+      el.btnGenerate.disabled = true;
+      el.btnGenerateMore.disabled = true;
+      el.emptyState.classList.add('hidden');
+      el.loadingSection.classList.remove('hidden');
+
+      const mark = state.selectedMark;
+      const focusMode = el.focusMode.value;
+      const targetTotal = append ? extraCount : computeTargetCount();
+      const batchSize = mark === 1 ? 15 : mark === 13 ? 5 : 10;
+      const totalBatches = Math.max(1, Math.ceil(targetTotal / batchSize));
+
+      if (!append) {
+        state.questions = [];
+        state.quizAnswers = {};
+        state.showAllAnswers = false;
+        state.searchQuery = '';
+        el.searchQuestionsInput.value = '';
+        el.toggleAllText.textContent = 'Show All Answers';
+        el.resultsSection.classList.add('hidden');
+      }
+
+      const chunks = splitTextIntoChunks(state.docText, totalBatches);
+
+      // Show batch progress bar if multi-batch
+      if (totalBatches > 1) {
+        el.batchProgressWrap.classList.remove('hidden');
+        el.batchProgressBar.style.width = '5%';
+      } else {
+        el.batchProgressWrap.classList.add('hidden');
+      }
+
+      let newlyAddedTotal = 0;
+
+      try {
+        for (let b = 0; b < totalBatches; b++) {
+          const remaining = targetTotal - newlyAddedTotal;
+          if (remaining <= 0) break;
+
+          const currentCount = Math.min(batchSize, remaining);
+          el.loadingTitle.textContent = totalBatches > 1
+            ? `Generating Batch ${b + 1} of ${totalBatches} (${mark}-Mark Questions)...`
+            : `Generating ${currentCount} (${mark}-Mark) Exam Questions...`;
+          el.loadingSubtext.textContent = `Focus: ${focusMode} • Source: ${state.docName}`;
+
+          if (totalBatches > 1) {
+            const pct = Math.max(8, Math.round((b / totalBatches) * 100));
+            el.batchProgressBar.style.width = `${pct}%`;
+            el.batchProgressMeta.textContent = `${state.questions.length} unique questions ready so far...`;
+          }
+
+          const existingStems = state.questions.map(q => q.question);
+          const chunkIndex = append
+            ? (Math.floor(state.questions.length / batchSize) + b) % chunks.length
+            : b % chunks.length;
+
+          const batchQuestions = await fetchQuestionBatch({
+            textChunk: chunks[chunkIndex],
+            mark,
+            count: currentCount,
+            focusMode,
+            existingStems
+          });
+
+          const uniqueNew = deduplicateQuestions(state.questions, batchQuestions);
+          if (uniqueNew.length > 0) {
+            state.questions.push(...uniqueNew);
+            newlyAddedTotal += uniqueNew.length;
+            renderResults();
+          }
+
+          if (totalBatches > 1) {
+            const pctDone = Math.round(((b + 1) / totalBatches) * 100);
+            el.batchProgressBar.style.width = `${pctDone}%`;
+            el.batchProgressMeta.textContent = `Batch ${b + 1}/${totalBatches} complete — ${state.questions.length} unique questions extracted`;
+          }
+        }
+
+        if (state.questions.length === 0) {
+          throw new Error('Could not extract exam questions from this text. Try uploading more detailed notes.');
+        }
+
+        showToast(
+          append
+            ? `Added ${newlyAddedTotal} more unique ${mark}-mark questions! (Total: ${state.questions.length})`
+            : `Generated ${state.questions.length} exam-ready ${mark}-mark questions!`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err.message || 'Something went wrong while contacting the AI service.';
+        showError(msg);
+        if (state.questions.length === 0) {
+          el.emptyState.classList.remove('hidden');
+        }
+      } finally {
+        state.isGenerating = false;
+        el.btnGenerate.disabled = false;
+        el.btnGenerateMore.disabled = false;
+        el.loadingSection.classList.add('hidden');
+        el.batchProgressWrap.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // Rendering Results & Interactive MCQ Quiz
+    // =========================================================================
+    function updateQuizScoreUI() {
+      if (state.selectedMark !== 1 || state.questions.length === 0) {
+        el.quizScoreBar.classList.add('hidden');
+        return;
+      }
+      el.quizScoreBar.classList.remove('hidden');
+      let correct = 0;
+      let attempted = 0;
+      Object.entries(state.quizAnswers).forEach(([qIdx, chosenIdx]) => {
+        const q = state.questions[Number(qIdx)];
+        if (q) {
+          attempted++;
+          if (chosenIdx === q.correctIndex) correct++;
+        }
+      });
+      el.quizScoreText.textContent = `${correct} / ${attempted} attempted (${state.questions.length} total)`;
+    }
+
+    function getDifficultyBadgeClass(diff) {
+      const d = (diff || '').toLowerCase();
+      if (d === 'easy') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (d === 'hard') return 'bg-rose-50 text-rose-700 border-rose-200';
+      return 'bg-amber-50 text-amber-700 border-amber-200';
+    }
+
+    function renderResults() {
+      const mark = state.selectedMark;
+      const markLabels = {
+        1: '1 Mark • Objective MCQs',
+        2: '2 Marks • Short Answer',
+        3: '3 Marks • Brief Explanatory',
+        13: '13 Marks • Part-B Essay'
+      };
+
+      el.resultBadge.textContent = markLabels[mark];
+      el.resultHeading.textContent = `${state.questions.length} Questions Extracted`;
+
+      // Update Print Header Metadata
+      el.printPaperMeta.textContent = `${markLabels[mark]} | Focus: ${el.focusMode.value} | Total Questions: ${state.questions.length}`;
+      el.printSourceDoc.textContent = `Source: ${state.docName}`;
+      el.printDate.textContent = `Generated: ${new Date().toLocaleDateString()}`;
+
+      // Update "Generate More" button label
+      const moreStep = mark === 1 ? 15 : mark === 13 ? 3 : 10;
+      el.btnGenerateMoreText.textContent = `+ Generate ${moreStep} More Unique (${mark}-Mark) Questions`;
+
+      // Apply search filter
+      const query = state.searchQuery.trim().toLowerCase();
+      const filteredItems = state.questions
+        .map((q, idx) => ({ q, idx }))
+        .filter(({ q }) => {
+          if (!query) return true;
+          const haystack = `${q.question} ${q.topic || ''} ${q.difficulty || ''} ${q.answer || ''}`.toLowerCase();
+          return haystack.includes(query);
+        });
+
+      if (query) {
+        el.filterCountBadge.textContent = `Showing ${filteredItems.length} of ${state.questions.length}`;
+        el.filterCountBadge.classList.remove('hidden');
+      } else {
+        el.filterCountBadge.classList.add('hidden');
+      }
+
+      el.questionsContainer.innerHTML = '';
+
+      if (filteredItems.length === 0) {
+        el.questionsContainer.innerHTML = `
+          <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            No questions match "<strong>${escapeHtml(state.searchQuery)}</strong>". Try clearing the search filter.
+          </div>`;
+      } else {
+        filteredItems.forEach(({ q, idx }) => {
+          const card = document.createElement('article');
+          card.className = 'exam-card bg-white rounded-xl border border-slate-200 shadow-sm p-5 transition-all';
+
+          const diffClass = getDifficultyBadgeClass(q.difficulty);
+          const isMcq = mark === 1 && Array.isArray(q.options) && q.options.length > 0;
+          const chosenIdx = state.quizAnswers[idx];
+          const hasAttempted = chosenIdx !== undefined;
+          const answerVisible = state.showAllAnswers || hasAttempted;
+
+          let optionsHtml = '';
+          if (isMcq) {
+            const letters = ['A', 'B', 'C', 'D'];
+            optionsHtml = `
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+                ${q.options.slice(0, 4).map((opt, optIdx) => {
+                  let btnStyle = 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-indigo-50/40 text-slate-800';
+                  let badgeStyle = 'bg-white border-slate-300 text-slate-600';
+
+                  if (hasAttempted || state.showAllAnswers) {
+                    if (optIdx === q.correctIndex) {
+                      btnStyle = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-medium';
+                      badgeStyle = 'bg-emerald-600 border-emerald-600 text-white';
+                    } else if (hasAttempted && optIdx === chosenIdx && optIdx !== q.correctIndex) {
+                      btnStyle = 'border-rose-400 bg-rose-50 text-rose-900';
+                      badgeStyle = 'bg-rose-600 border-rose-600 text-white';
+                    }
+                  }
+
+                  return `
+                    <button type="button" data-qidx="${idx}" data-optidx="${optIdx}"
+                      class="mcq-option text-left px-3.5 py-2.5 rounded-lg border text-sm transition-all flex items-start gap-2.5 ${btnStyle}">
+                      <span class="w-5 h-5 rounded-md border text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${badgeStyle}">
+                        ${letters[optIdx] || optIdx + 1}
+                      </span>
+                      <span class="leading-snug">${escapeHtml(opt)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          }
+
+          let subPartsHtml = '';
+          if (Array.isArray(q.subParts) && q.subParts.length > 0) {
+            subPartsHtml = `
+              <ul class="mt-3 space-y-1.5 pl-4 border-l-2 border-indigo-200 text-sm text-slate-700">
+                ${q.subParts.map(sp => `<li>${escapeHtml(sp)}</li>`).join('')}
+              </ul>
+            `;
+          }
+
+          let diagramHtml = '';
+          if (q.diagramHint && q.diagramHint.trim()) {
+            diagramHtml = `
+              <div class="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-xs font-medium text-indigo-700">
+                <i data-lucide="pen-tool" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Diagram / Table Cue: ${escapeHtml(q.diagramHint)}</span>
+              </div>
+            `;
+          }
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold">
+                  Q${idx + 1}
+                </span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold">
+                  ${mark} ${mark === 1 ? 'Mark' : 'Marks'}
+                </span>
+                ${q.topic ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-medium">${escapeHtml(q.topic)}</span>` : ''}
+                ${q.difficulty ? `<span class="px-2 py-0.5 rounded-md border text-[11px] font-semibold ${diffClass}">${escapeHtml(q.difficulty)}</span>` : ''}
+              </div>
+              <button type="button" data-toggle-ans="${idx}"
+                class="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 transition-colors">
+                <span>${answerVisible ? 'Hide Key' : 'Answer Key'}</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform ${answerVisible ? 'rotate-180' : ''}"></i>
+              </button>
+            </div>
+
+            <h4 class="mt-3 text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
+              ${escapeHtml(q.question)}
+            </h4>
+
+            ${subPartsHtml}
+            ${diagramHtml}
+            ${optionsHtml}
+
+            <div id="ansDrawer-${idx}" class="${answerVisible ? '' : 'hidden'} mt-4 pt-3.5 border-t border-slate-100">
+              <div class="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
+                  ${mark === 13 ? 'Marking Scheme & Answer Outline' : 'Model Answer / Key'}
+                </p>
+                <div class="text-sm text-slate-800 whitespace-pre-line leading-relaxed">${escapeHtml(q.answer)}</div>
+                ${q.explanation ? `
+                  <p class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-slate-600 leading-relaxed">
+                    <span class="font-semibold text-slate-700">Exam Note:</span> ${escapeHtml(q.explanation)}
+                  </p>
+                ` : ''}
+              </div>
+            </div>
+          `;
+
+          el.questionsContainer.appendChild(card);
+        });
+      }
+
+      // Wire MCQ Option clicks
+      document.querySelectorAll('.mcq-option').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const qIdx = Number(btn.dataset.qidx);
+          const optIdx = Number(btn.dataset.optidx);
+          state.quizAnswers[qIdx] = optIdx;
+          renderResults();
+        });
+      });
+
+      // Wire individual Answer Key toggles
+      document.querySelectorAll('[data-toggle-ans]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = btn.dataset.toggleAns;
+          const drawer = document.getElementById(`ansDrawer-${idx}`);
+          const chevron = btn.querySelector('svg');
+          const label = btn.querySelector('span');
+          const isHidden = drawer.classList.contains('hidden');
+          drawer.classList.toggle('hidden');
+          if (label) label.textContent = isHidden ? 'Hide Key' : 'Answer Key';
+          if (chevron) chevron.classList.toggle('rotate-180', isHidden);
+        });
+      });
+
+      el.resultsSection.classList.remove('hidden');
+      updateQuizScoreUI();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // Export & Clipboard Helpers
+    // =========================================================================
+    function formatQuestionsAsText() {
+      const mark = state.selectedMark;
+      const lines = [
+        `DOC2EXAM — UNIVERSITY PRACTICE QUESTION PAPER`,
+        `Source Document: ${state.docName}`,
+        `Pattern: ${mark} Mark(s) | Focus: ${el.focusMode.value} | Total Questions: ${state.questions.length}`,
+        `====================================================================`,
+        ``
+      ];
+
+      state.questions.forEach((q, i) => {
+        lines.push(`Q${i + 1}. [${mark} ${mark === 1 ? 'Mark' : 'Marks'}] (${q.topic || 'General'} | ${q.difficulty || 'Medium'})`);
+        lines.push(q.question);
+        if (Array.isArray(q.subParts) && q.subParts.length > 0) {
+          q.subParts.forEach(sp => lines.push(`   ${sp}`));
+        }
+        if (Array.isArray(q.options) && q.options.length > 0) {
+          const letters = ['A', 'B', 'C', 'D'];
+          q.options.forEach((opt, idx) => lines.push(`   ${letters[idx] || idx + 1}) ${opt}`));
+        }
+        if (q.diagramHint) {
+          lines.push(`   [Diagram Cue: ${q.diagramHint}]`);
+        }
+        lines.push(`Answer Key: ${q.answer}`);
+        if (q.explanation) lines.push(`Exam Note: ${q.explanation}`);
+        lines.push(``);
+      });
+
+      return lines.join('\n');
+    }
+
+    function copyQuestionsToClipboard() {
+      if (state.questions.length === 0) return;
+      const text = formatQuestionsAsText();
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Question paper copied to clipboard!', 'success');
+      } catch (_) {
+        showToast('Could not copy automatically. Use Download TXT instead.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function downloadQuestionsTxt() {
+      if (state.questions.length === 0) return;
+      const text = formatQuestionsAsText();
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = (state.docName || 'Exam').replace(/[^a-z0-9]/gi, '_').slice(0, 30);
+      a.href = url;
+      a.download = `Doc2Exam_${safeName}_${state.selectedMark}Mark.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded TXT question paper!', 'success');
+    }
+
+    // =========================================================================
+    // UI Controls & Dynamic Count Presets
+    // =========================================================================
+    function renderCountControls() {
+      const presets = COUNT_PRESETS[state.selectedMark] || [10, 15, 25, 'MAX'];
+      if (!presets.includes(state.questionCount)) {
+        state.questionCount = presets[0];
+      }
+
+      el.countHint.textContent = state.selectedMark === 1
+        ? 'Up to 100+ via Smart Batching'
+        : state.selectedMark === 13
+          ? 'Part-B essays with sub-parts'
+          : 'Auto-batched for full coverage';
+
+      el.countBtnGroup.innerHTML = presets.map(val => {
+        const isActive = state.questionCount === val;
+        const label = val === 'MAX' ? 'MAX (All)' : val === 'CUSTOM' ? 'Custom' : `${val}`;
+        const activeClass = isActive
+          ? 'bg-white text-indigo-700 shadow-sm border-slate-200/80 font-semibold'
+          : 'text-slate-600 hover:text-slate-900 border-transparent font-medium';
+
+        return `
+          <button type="button" data-count="${val}"
+            class="count-btn flex-1 min-w-[54px] py-1.5 px-2 text-xs rounded-md border transition-all ${activeClass}">
+            ${label}
+          </button>
+        `;
+      }).join('');
+
+      el.customCountWrap.classList.toggle('hidden', state.questionCount !== 'CUSTOM');
+
+      document.querySelectorAll('.count-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const raw = btn.dataset.count;
+          state.questionCount = (raw === 'MAX' || raw === 'CUSTOM') ? raw : Number(raw);
+          renderCountControls();
+          updateGenerateButtonLabel();
+        });
+      });
+
+      updateGenerateButtonLabel();
+    }
+
+    function updateMarkSelectionUI() {
+      el.markCards.forEach(card => {
+        const cardMark = Number(card.dataset.mark);
+        const title = card.querySelector('.mark-title');
+        const check = card.querySelector('.mark-check');
+        if (cardMark === state.selectedMark) {
+          card.className = 'mark-card group text-left p-3.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/50 transition-all focus:outline-none';
+          title.className = 'text-lg font-bold text-indigo-700 mark-title';
+          check.className = 'w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center mark-check';
+        } else {
+          card.className = 'mark-card group text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition-all focus:outline-none';
+          title.className = 'text-lg font-bold text-slate-900 mark-title';
+          check.className = 'w-5 h-5 rounded-full border border-slate-300 text-transparent flex items-center justify-center mark-check';
+        }
+      });
+      renderCountControls();
+    }
+
+    function updateGenerateButtonLabel() {
+      const mark = state.selectedMark;
+      const countText = state.questionCount === 'MAX'
+        ? 'MAX'
+        : state.questionCount === 'CUSTOM'
+          ? `${el.customCountInput.value || 40}`
+          : `${state.questionCount}`;
+      el.btnGenerateText.textContent = `Generate ${countText} (${mark}-Mark) Questions`;
+    }
+
+    // =========================================================================
+    // Event Listeners & Initialization
+    // =========================================================================
+    function init() {
+      lucide.createIcons();
+      renderCountControls();
+
+      // Sample Notes Quick-Load
+      el.btnSampleTop.addEventListener('click', () => {
+        hideError();
+        setLoadedDocument({
+          name: 'OS_Units_1_to_4_Sample_Notes.pdf',
+          type: 'SAMPLE',
+          text: SAMPLE_OS_NOTES,
+          unitsText: '4 Units'
+        });
+        showToast('Loaded Operating Systems (Units 1–4) sample notes!', 'success');
+      });
+
+      // Input Mode Tabs
+      el.tabUpload.addEventListener('click', () => {
+        el.tabUpload.className = 'flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition-colors';
+        el.tabPaste.className = 'flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors';
+        el.panelUpload.classList.remove('hidden');
+        el.panelPaste.classList.add('hidden');
+      });
+
+      el.tabPaste.addEventListener('click', () => {
+        el.tabPaste.className = 'flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition-colors';
+        el.tabUpload.className = 'flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition-colors';
+        el.panelPaste.classList.remove('hidden');
+        el.panelUpload.classList.add('hidden');
+      });
+
+      // File Dropzone & Picker
+      el.dropZone.addEventListener('click', () => el.fileInput.click());
+      el.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+        }
+      });
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        el.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          el.dropZone.classList.add('drop-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        el.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          el.dropZone.classList.remove('drop-active');
+        });
+      });
+
+      el.dropZone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer?.files;
+        if (files && files[0]) handleFileUpload(files[0]);
+      });
+
+      // Paste Notes Controls
+      el.pasteInput.addEventListener('input', () => {
+        el.pasteWordCount.textContent = `${countWords(el.pasteInput.value)} words`;
+      });
+
+      el.btnUsePasted.addEventListener('click', () => {
+        const text = el.pasteInput.value.trim();
+        if (countWords(text) < 15) {
+          showError('Please paste at least 15 words of study material.');
+          return;
+        }
+        hideError();
+        const estPages = Math.max(1, Math.ceil(countWords(text) / 300));
+        setLoadedDocument({
+          name: 'Pasted_Study_Notes.txt',
+          type: 'TEXT',
+          text,
+          unitsText: `${estPages} ${estPages === 1 ? 'page' : 'pages'} (est.)`
+        });
+        showToast('Pasted notes loaded!', 'success');
+      });
+
+      // Document Clear & Preview Toggle
+      el.btnClearDoc.addEventListener('click', clearDocument);
+      el.btnTogglePreview.addEventListener('click', () => {
+        const isHidden = el.previewDrawer.classList.toggle('hidden');
+        el.previewChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      // Mark Weightage Cards
+      el.markCards.forEach(card => {
+        card.addEventListener('click', () => {
+          state.selectedMark = Number(card.dataset.mark);
+          updateMarkSelectionUI();
+        });
+      });
+
+      // Custom Count Input
+      el.customCountInput.addEventListener('input', updateGenerateButtonLabel);
+
+      // Generate & Generate More
+      el.btnGenerate.addEventListener('click', () => runGeneration({ append: false }));
+      el.btnGenerateMore.addEventListener('click', () => {
+        const step = state.selectedMark === 1 ? 15 : state.selectedMark === 13 ? 3 : 10;
+        runGeneration({ append: true, extraCount: step });
+      });
+
+      // Error Dismiss
+      el.btnDismissError.addEventListener('click', hideError);
+
+      // Search / Filter Questions
+      el.searchQuestionsInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderResults();
+      });
+
+      // Toggle All Answers
+      el.btnToggleAllAnswers.addEventListener('click', () => {
+        state.showAllAnswers = !state.showAllAnswers;
+        el.toggleAllText.textContent = state.showAllAnswers ? 'Hide All Answers' : 'Show All Answers';
+        renderResults();
+      });
+
+      // Reset Quiz
+      el.btnResetQuiz.addEventListener('click', () => {
+        state.quizAnswers = {};
+        renderResults();
+        showToast('MCQ quiz progress reset.', 'info');
+      });
+
+      // Export Buttons
+      el.btnCopy.addEventListener('click', copyQuestionsToClipboard);
+      el.btnDownloadTxt.addEventListener('click', downloadQuestionsTxt);
+      el.btnPrintPdf.addEventListener('click', () => window.print());
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
